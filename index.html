@@ -1,0 +1,1958 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0f4c5c">
+    <title>حاسبة خارج الدوام والسقف المالي — وكالة التخطيط</title>
+
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+    <style>
+        :root {
+            --primary: #0f4c5c;
+            --primary-light: #1b6b80;
+            --bg: #f1f5f9;
+            --card: #ffffff;
+            --text: #0f172a;
+            --muted: #475569;
+            --grid-border: #cbd5e1;
+            --danger: #dc2626;
+            --warning: #d97706;
+            --success: #16a34a;
+            --info: #0284c7;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Tajawal', sans-serif;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            line-height: 1.4;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* شاشة الدخول */
+        #loginOverlay {
+            position: fixed;
+            inset: 0;
+            background: linear-gradient(135deg, #092c36 0%, var(--primary) 50%, var(--primary-light) 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+            padding: 1rem;
+        }
+
+        .login-card {
+            background: #ffffff;
+            width: 100%;
+            max-width: 430px;
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+            text-align: center;
+        }
+
+        .login-badge {
+            display: inline-block;
+            background: #e0f2fe;
+            color: var(--primary);
+            padding: 6px 14px;
+            border-radius: 6px;
+            font-weight: 800;
+            font-size: 0.9rem;
+            margin-bottom: 0.75rem;
+            border: 1px solid #bae6fd;
+        }
+
+        .login-card h2 { font-size: 1.35rem; margin-bottom: 0.35rem; }
+        .login-card p { color: var(--muted); font-size: 0.88rem; margin-bottom: 1.5rem; }
+
+        .login-group { text-align: right; margin-bottom: 1rem; }
+        .login-group label { display: block; font-weight: 700; font-size: 0.85rem; margin-bottom: 0.35rem; }
+        .login-group input {
+            width: 100%;
+            padding: 0.65rem 0.85rem;
+            border: 1px solid var(--grid-border);
+            border-radius: 6px;
+            font-size: 0.95rem;
+            outline: none;
+            direction: ltr;
+            text-align: left;
+        }
+
+        .login-error {
+            background: #fef2f2;
+            color: var(--danger);
+            border: 1px solid #fecaca;
+            padding: 0.6rem;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            font-weight: 700;
+            margin-bottom: 1rem;
+            display: none;
+        }
+
+        #appWrapper {
+            display: none;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+
+        header {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            color: white;
+            padding: 0.85rem 1.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+            flex-wrap: wrap;
+            gap: 1rem;
+        }
+
+        .brand { display: flex; align-items: center; gap: 12px; }
+        .brand-badge {
+            background: rgba(255,255,255,0.15);
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-weight: 800;
+            border: 1px solid rgba(255,255,255,0.25);
+        }
+
+        .user-controls {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(0,0,0,0.25);
+            padding: 6px 12px;
+            border-radius: 8px;
+            flex-wrap: wrap;
+        }
+
+        .user-email-badge {
+            font-size: 0.85rem;
+            color: #f8fafc;
+            direction: ltr;
+            font-family: Consolas, monospace;
+        }
+
+        .btn-logout {
+            background: #dc2626;
+            color: white;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 5px;
+            font-weight: 700;
+            font-size: 0.8rem;
+            cursor: pointer;
+        }
+
+        .container {
+            max-width: 100%;
+            width: 100%;
+            margin: 1rem auto;
+            padding: 0 1.2rem;
+            flex: 1;
+        }
+
+        /* بانر التنبيهات المدمج داخل الصفحة */
+        .notice-banner {
+            display: none;
+            background: #fffbeb;
+            color: #92400e;
+            border: 1px solid #fcd34d;
+            border-right: 4px solid #d97706;
+            padding: 0.65rem 1rem;
+            border-radius: 8px;
+            margin-bottom: 0.9rem;
+            font-size: 0.88rem;
+            font-weight: 700;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.75rem;
+        }
+        .notice-banner.show { display: flex; }
+        .notice-banner button {
+            background: none;
+            border: none;
+            color: inherit;
+            font-size: 1.15rem;
+            font-weight: 800;
+            cursor: pointer;
+            padding: 0 4px;
+        }
+
+        /* شريط السنة المالية والأرباع */
+        .control-strip {
+            background: #ffffff;
+            padding: 0.75rem 1rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border: 1px solid var(--grid-border);
+            flex-wrap: wrap;
+            gap: 0.9rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+
+        .fy-group {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            flex-wrap: wrap;
+        }
+
+        .fy-group label {
+            font-weight: 800;
+            color: var(--primary);
+            font-size: 0.92rem;
+        }
+
+        .fy-group select {
+            padding: 0.42rem 0.8rem;
+            border: 2px solid var(--primary);
+            border-radius: 6px;
+            font-weight: 800;
+            font-size: 0.92rem;
+            color: var(--primary);
+            background: #f0f9ff;
+            cursor: pointer;
+        }
+
+        /* أزرار الأرباع Q1 - Q4 + الإجمالي السنوي */
+        .quarter-tabs {
+            display: flex;
+            gap: 0.4rem;
+            flex-wrap: wrap;
+            background: #f1f5f9;
+            padding: 4px;
+            border-radius: 8px;
+            border: 1px solid var(--grid-border);
+        }
+
+        .q-tab {
+            padding: 0.42rem 0.95rem;
+            border: none;
+            border-radius: 6px;
+            font-weight: 800;
+            font-size: 0.86rem;
+            cursor: pointer;
+            background: transparent;
+            color: var(--muted);
+            transition: all 0.15s;
+        }
+
+        .q-tab:hover { background: #e2e8f0; color: var(--text); }
+        .q-tab.active {
+            background: var(--primary);
+            color: #ffffff;
+            box-shadow: 0 2px 4px rgba(15,76,92,0.25);
+        }
+        .q-tab.annual-tab.active {
+            background: #107c41;
+        }
+
+        /* بطاقات السقف المالي للوكالة العامة */
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.9rem;
+            margin-bottom: 1rem;
+        }
+
+        @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+        @media (max-width: 600px) { .kpi-grid { grid-template-columns: 1fr; } }
+
+        .kpi-card {
+            background: var(--card);
+            padding: 0.9rem 1.1rem;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+            border-top: 3px solid var(--primary);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .kpi-card.budget-card { border-top-color: #0284c7; }
+        .kpi-card.spent-card { border-top-color: #d97706; }
+        .kpi-card.rem-card { border-top-color: #16a34a; }
+        .kpi-card.rem-card.over-budget { border-top-color: #dc2626; background: #fef2f2; }
+
+        .kpi-title {
+            font-size: 0.84rem;
+            font-weight: 700;
+            color: var(--muted);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .kpi-value {
+            font-size: 1.55rem;
+            font-weight: 800;
+            color: var(--text);
+            margin: 0.35rem 0;
+            direction: ltr;
+            text-align: right;
+        }
+
+        .kpi-sub {
+            font-size: 0.78rem;
+            color: var(--muted);
+            font-weight: 600;
+        }
+
+        .budget-progress {
+            height: 8px;
+            width: 100%;
+            background: #e2e8f0;
+            border-radius: 99px;
+            overflow: hidden;
+            margin-top: 0.4rem;
+        }
+
+        .budget-progress-bar {
+            height: 100%;
+            background: #16a34a;
+            transition: width 0.3s ease, background-color 0.3s ease;
+        }
+
+        /* ملخص الإدارات الأربع */
+        .dept-summary-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.75rem;
+            margin-bottom: 1rem;
+        }
+
+        @media (max-width: 1100px) { .dept-summary-grid { grid-template-columns: repeat(2, 1fr); } }
+        @media (max-width: 600px) { .dept-summary-grid { grid-template-columns: 1fr; } }
+
+        .dept-mini-card {
+            background: #ffffff;
+            border: 1px solid var(--grid-border);
+            border-radius: 8px;
+            padding: 0.65rem 0.9rem;
+            cursor: pointer;
+            transition: all 0.15s;
+            border-right: 4px solid #94a3b8;
+        }
+
+        .dept-mini-card:hover { border-color: var(--primary); background: #f8fafc; }
+        .dept-mini-card.active-dept {
+            border-right-color: var(--primary);
+            background: #f0f9ff;
+            border-color: #7dd3fc;
+        }
+
+        .dept-mini-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-weight: 800;
+            font-size: 0.86rem;
+            color: var(--primary);
+            margin-bottom: 0.25rem;
+        }
+
+        .dept-mini-stats {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.82rem;
+            color: var(--muted);
+            font-weight: 700;
+        }
+
+        /* تبويبات الإدارات المستقلة */
+        .dept-tabs-bar {
+            display: flex;
+            gap: 0.45rem;
+            flex-wrap: wrap;
+            margin-bottom: 0.85rem;
+            border-bottom: 2px solid var(--grid-border);
+            padding-bottom: 0.5rem;
+        }
+
+        .dept-tab {
+            padding: 0.5rem 1rem;
+            border: 1px solid var(--grid-border);
+            border-radius: 6px;
+            background: #ffffff;
+            color: var(--text);
+            font-weight: 700;
+            font-size: 0.86rem;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.15s;
+        }
+
+        .dept-tab:hover { background: #e2e8f0; }
+        .dept-tab.active {
+            background: var(--primary);
+            color: #ffffff;
+            border-color: var(--primary);
+        }
+
+        .dept-tab.pool-tab.active {
+            background: #7c3aed;
+            border-color: #7c3aed;
+        }
+
+        .count-pill {
+            background: rgba(0,0,0,0.12);
+            padding: 1px 7px;
+            border-radius: 99px;
+            font-size: 0.76rem;
+            direction: ltr;
+        }
+
+        .toolbar {
+            background: var(--card);
+            padding: 0.75rem 1rem;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+            margin-bottom: 0.9rem;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+            justify-content: space-between;
+            align-items: center;
+            border: 1px solid var(--grid-border);
+        }
+
+        .filters { display: flex; flex-wrap: wrap; gap: 0.55rem; flex: 1; }
+        .filters input, .filters select {
+            padding: 0.45rem 0.7rem;
+            border: 1px solid var(--grid-border);
+            border-radius: 6px;
+            font-size: 0.85rem;
+            outline: none;
+            min-width: 165px;
+        }
+
+        .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+        .btn {
+            padding: 0.45rem 0.9rem;
+            border: none;
+            border-radius: 6px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            font-size: 0.85rem;
+            transition: all 0.15s;
+        }
+
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: var(--primary-light); }
+        .btn-info { background: #0284c7; color: white; }
+        .btn-info:hover { background: #0369a1; }
+        .btn-success { background: #107c41; color: white; }
+        .btn-success:hover { background: #0c5e31; }
+        .btn-warning { background: #d97706; color: white; }
+        .btn-warning:hover { background: #b45309; }
+        .btn-danger { background: var(--danger); color: white; }
+        .btn-danger:hover { background: #b91c1c; }
+        .btn-outline { background: #f8fafc; border: 1px solid var(--grid-border); color: var(--text); }
+        .btn-outline:hover { background: #e2e8f0; }
+
+        /* الجدول التفاعلي */
+        .excel-container {
+            background: var(--card);
+            border: 1px solid var(--grid-border);
+            border-radius: 6px;
+            overflow-y: auto;
+            overflow-x: auto;
+            max-height: 58vh;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+
+        table.excel-grid {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.86rem;
+        }
+
+        table.excel-grid thead th {
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            background: #e2e8f0;
+            color: #1e293b;
+            font-weight: 800;
+            padding: 0.6rem 0.6rem;
+            border: 1px solid #94a3b8;
+            white-space: nowrap;
+            text-align: center;
+        }
+
+        table.excel-grid tbody td {
+            padding: 0.42rem 0.55rem;
+            border: 1px solid var(--grid-border);
+            white-space: nowrap;
+            vertical-align: middle;
+        }
+
+        table.excel-grid tbody tr:nth-child(even) { background-color: #f8fafc; }
+        table.excel-grid tbody tr:hover { background-color: #e0f2fe; }
+        table.excel-grid tbody tr.has-days { background-color: #f0fdf4; }
+
+        table.excel-grid tfoot td {
+            position: sticky;
+            bottom: 0;
+            z-index: 10;
+            background: #0f4c5c;
+            color: #ffffff;
+            font-weight: 800;
+            padding: 0.62rem;
+            border: 1px solid #092c36;
+            white-space: nowrap;
+        }
+
+        .col-index { width: 42px; text-align: center; background-color: #f1f5f9; font-weight: 700; color: var(--muted); direction: ltr; }
+        .col-name { text-align: right; font-weight: 700; min-width: 185px; }
+        .col-num { text-align: center; direction: ltr; font-family: 'Tajawal', sans-serif; font-weight: 700; }
+        .col-total { text-align: center; direction: ltr; font-weight: 800; color: #0f4c5c; background: #f0f9ff; }
+
+        .cell-input {
+            width: 86px;
+            padding: 4px 5px;
+            border: 1px solid #94a3b8;
+            border-radius: 4px;
+            text-align: center;
+            font-weight: 700;
+            font-size: 0.86rem;
+            direction: ltr;
+            background: #ffffff;
+        }
+
+        .cell-input:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 2px rgba(15, 76, 92, 0.2);
+            outline: none;
+        }
+
+        .cell-input.days-input {
+            width: 68px;
+            border-color: #0284c7;
+            background: #f0f9ff;
+        }
+
+        .dept-select-inline {
+            padding: 4px 6px;
+            border: 1px solid #94a3b8;
+            border-radius: 5px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            background: #ffffff;
+            color: var(--text);
+            cursor: pointer;
+        }
+
+        .cadre-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 99px;
+            font-size: 0.76rem;
+            font-weight: 700;
+        }
+
+        .cadre-badge.edu { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
+        .cadre-badge.admin { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+
+        .cap-pill {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-size: 0.78rem;
+            font-weight: 800;
+            direction: ltr;
+        }
+        .cap-ok { background: #f1f5f9; color: #334155; }
+        .cap-warn { background: #fef3c7; color: #b45309; }
+        .cap-full { background: #fee2e2; color: #dc2626; }
+
+        .del-btn {
+            background: none;
+            border: 1px solid transparent;
+            color: var(--danger);
+            cursor: pointer;
+            padding: 3px 7px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            font-weight: 700;
+        }
+        .del-btn:hover { background: #fecaca; }
+
+        /* نافذة تغيير كلمة المرور الإلزامية عند أول دخول */
+        #forcePasswordModal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(9, 44, 54, 0.88);
+            justify-content: center;
+            align-items: center;
+            z-index: 3000;
+            padding: 1rem;
+        }
+        #forcePasswordModal.active { display: flex; }
+
+        /* النوافذ المنبثقة */
+        .modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.65);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 1rem;
+        }
+        .modal.active { display: flex; }
+
+        .modal-content {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 8px;
+            width: 100%;
+            max-width: 500px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+            padding-bottom: 0.6rem;
+            border-bottom: 1px solid var(--grid-border);
+        }
+
+        .form-group { margin-bottom: 0.85rem; }
+        .form-group label { display: block; margin-bottom: 0.3rem; font-weight: 700; font-size: 0.88rem; }
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 0.55rem;
+            border: 1px solid var(--grid-border);
+            border-radius: 6px;
+            font-size: 0.92rem;
+        }
+
+        .modal-footer {
+            display: flex;
+            justify-content: flex-end;
+            gap: 0.6rem;
+            margin-top: 1.2rem;
+            padding-top: 0.8rem;
+            border-top: 1px solid var(--grid-border);
+        }
+
+        /* تذييل الفوتر بأسلوب الدوس السوداء */
+        .dos-footer {
+            background-color: #000000;
+            color: #c0c0c0;
+            border-top: 2px solid #555555;
+            padding: 0.65rem 1.2rem;
+            margin-top: 1.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+            font-family: 'Consolas', 'Courier New', monospace;
+        }
+
+        .dos-prompt-ltr {
+            direction: ltr;
+            font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 0.82rem;
+            color: #33ff33;
+        }
+
+        .dos-signature-ar {
+            font-family: 'Tajawal', 'Consolas', monospace;
+            font-size: 0.9rem;
+            font-weight: 700;
+            color: #e2e8f0;
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .dos-support-note {
+            font-size: 0.78rem;
+            color: #94a3b8;
+            font-weight: 600;
+        }
+
+        .dos-cursor {
+            display: inline-block;
+            width: 8px;
+            height: 14px;
+            background-color: #33ff33;
+            animation: dosBlink 1s step-end infinite;
+        }
+
+        @keyframes dosBlink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+    </style>
+</head>
+<body>
+
+<div id="loginOverlay">
+    <div class="login-card">
+        <div class="login-badge">وكالة التخطيط — وصول حصري</div>
+        <h2>حاسبة خارج الدوام والسقف المالي</h2>
+        <p>نظام خاص بالمسؤولين المعتمدين لإدارة التكليفات الربعية وسقف الوكالة العام</p>
+        <div id="loginError" class="login-error"></div>
+        <form id="loginForm" onsubmit="handleLogin(event)">
+            <div class="login-group">
+                <label for="loginEmail">البريد الإلكتروني المعتمد</label>
+                <input type="email" id="loginEmail" placeholder="name@moe.gov.sa" required autocomplete="username">
+            </div>
+            <div class="login-group">
+                <label for="loginPassword">كلمة المرور</label>
+                <input type="password" id="loginPassword" placeholder="••••••••" required autocomplete="current-password">
+            </div>
+            <button type="submit" id="loginSubmitBtn" class="btn btn-primary" style="width: 100%; padding: 0.7rem; font-size: 0.95rem;">
+                دخول إلى النظام
+            </button>
+        </form>
+    </div>
+</div>
+
+<div id="appWrapper">
+    <header>
+        <div class="brand">
+            <div class="brand-badge">وكالة التخطيط</div>
+            <div>
+                <h1 style="font-size: 1.15rem;">حاسبة خارج الدوام والسقف المالي للوكالة العامة</h1>
+            </div>
+        </div>
+
+        <div class="user-controls">
+            <span class="user-email-badge" id="currentUserEmail">---</span>
+            <button class="btn-logout" onclick="handleLogout()">تسجيل خروج</button>
+        </div>
+    </header>
+
+    <div class="container">
+        <div id="noticeBanner" class="notice-banner" role="status">
+            <span id="noticeText"></span>
+            <button type="button" onclick="hideNotice()" aria-label="إغلاق التنبيه">&times;</button>
+        </div>
+
+        <!-- شريط التحكم بالسنة المالية والأرباع -->
+        <div class="control-strip">
+            <div class="fy-group">
+                <label for="fySelect">السنة المالية:</label>
+                <select id="fySelect" onchange="onFinancialYearChange()">
+                    <option value="2025">2025 م</option>
+                    <option value="2026" selected>2026 م</option>
+                    <option value="2027">2027 م</option>
+                    <option value="2028">2028 م</option>
+                </select>
+                <button class="btn btn-info" onclick="openBudgetModal()">💰 تعديل / تعزيز سقف الوكالة</button>
+            </div>
+
+            <!-- تبويبات الأرباع الأربعة + الملخص السنوي -->
+            <div class="quarter-tabs">
+                <button class="q-tab active" data-q="Q1" onclick="selectQuarter('Q1')">الربع الأول (Q1)</button>
+                <button class="q-tab" data-q="Q2" onclick="selectQuarter('Q2')">الربع الثاني (Q2)</button>
+                <button class="q-tab" data-q="Q3" onclick="selectQuarter('Q3')">الربع الثالث (Q3)</button>
+                <button class="q-tab" data-q="Q4" onclick="selectQuarter('Q4')">الربع الرابع (Q4)</button>
+                <button class="q-tab annual-tab" data-q="ANNUAL" onclick="selectQuarter('ANNUAL')">📊 الإجمالي السنوي (Q1-Q4)</button>
+            </div>
+
+            <div>
+                <span id="saveStatusBadge" style="font-size: 0.82rem; font-weight: 700; color: #16a34a;">● محفوظ</span>
+            </div>
+        </div>
+
+        <!-- بطاقات السقف المالي للوكالة العامة -->
+        <div class="kpi-grid">
+            <div class="kpi-card budget-card">
+                <div class="kpi-title">
+                    <span>السقف المالي للوكالة العامة</span>
+                    <span id="fyBadgeText" style="color: #0284c7; font-weight: 800;">2026 م</span>
+                </div>
+                <div class="kpi-value" id="kpiTotalBudget">0.00</div>
+                <div class="kpi-sub">ريال سعودي (شامل التعزيزات السنوية)</div>
+            </div>
+
+            <div class="kpi-card spent-card">
+                <div class="kpi-title">
+                    <span>إجمالي المنصرف السنوي (Q1-Q4)</span>
+                    <span id="kpiQuarterSpentBadge" style="color: #d97706; font-weight: 800;">الربع الحالي: 0.00</span>
+                </div>
+                <div class="kpi-value" id="kpiAnnualTotalCost">0.00</div>
+                <div class="kpi-sub" id="kpiBreakdownSub">تكليف: 0.00 | بدل نقل: 0.00</div>
+            </div>
+
+            <div class="kpi-card rem-card" id="remBudgetCard">
+                <div class="kpi-title">
+                    <span>المتبقي من سقف الوكالة</span>
+                    <span id="kpiPctText" style="font-weight: 800;">0%</span>
+                </div>
+                <div class="kpi-value" id="kpiRemainingBudget">0.00</div>
+                <div class="budget-progress">
+                    <div class="budget-progress-bar" id="budgetProgressBar" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <div class="kpi-card">
+                <div class="kpi-title">
+                    <span>ضابط الحد الأقصى للموظف</span>
+                    <span style="color: var(--primary); font-weight: 800;">132 يوماً / سنة</span>
+                </div>
+                <div class="kpi-value" id="kpiTotalDays">0 يوم</div>
+                <div class="kpi-sub" id="kpiAssignedStats">المكلفون: 0 من 0 موظف</div>
+            </div>
+        </div>
+
+        <!-- بطاقات ملخص صرف الإدارات الأربع المستقلة -->
+        <div class="dept-summary-grid" id="deptMiniCardsContainer"></div>
+
+        <!-- شريط تبويبات الإدارات المستقلة + القائمة المرنة -->
+        <div class="dept-tabs-bar" id="deptTabsBar"></div>
+
+        <!-- شريط الأدوات والفلاتر -->
+        <div class="toolbar">
+            <div class="filters">
+                <input type="text" id="searchInput" placeholder="بحث باسم الموظف..." oninput="renderTable()">
+                <select id="cadreFilter" onchange="renderTable()">
+                    <option value="all">جميع الكوادر</option>
+                    <option value="تعليمي">الكادر التعليمي</option>
+                    <option value="اداري">الكادر الإداري</option>
+                </select>
+                <select id="statusFilter" onchange="renderTable()">
+                    <option value="all">عرض الجميع</option>
+                    <option value="assigned">المكلفون فقط (أيام &gt; 0)</option>
+                    <option value="unassigned">غير المكلفين (أيام = 0)</option>
+                </select>
+            </div>
+
+            <div class="actions">
+                <button class="btn btn-primary" onclick="openAddEmployeeModal()">+ إضافة موظف جديد</button>
+                <button class="btn btn-warning" id="resetQuarterBtn" onclick="requestResetQuarterDays()">تصفير أيام الربع الحالي</button>
+                <button class="btn btn-success" onclick="exportToExcel()">📥 تصدير Excel شامل</button>
+            </div>
+        </div>
+
+        <!-- جدول خارج الدوام المستقل للإدارة المختارة -->
+        <div class="excel-container">
+            <table class="excel-grid">
+                <thead id="overtimeTableHead"></thead>
+                <tbody id="overtimeTableBody"></tbody>
+                <tfoot id="overtimeTableFoot"></tfoot>
+            </table>
+        </div>
+    </div>
+
+    <!-- تذييل الفوتر بأسلوب الدوس السوداء -->
+    <footer class="dos-footer">
+        <div class="dos-signature-ar">
+            <span>[ تطوير الدعم التقني في وكالة التخطيط ]</span>
+            <span class="dos-support-note">للبلاغات والملاحظات: الدعم التقني — وكالة التخطيط</span>
+            <span class="dos-cursor"></span>
+        </div>
+        <div class="dos-prompt-ltr">
+            <span>C:\MOE\PLANNING&gt; OVERTIME-AGENCY VER 2.3 [OOTT-71A23]</span>
+        </div>
+    </footer>
+</div>
+
+<!-- نافذة تعديل وتعزيز السقف المالي للوكالة العامة -->
+<div class="modal" id="budgetModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>💰 السقف المالي للوكالة العامة (<span id="modalFyLabel">2026</span>)</h3>
+            <button onclick="closeBudgetModal()" style="background:none;border:none;font-size:1.4rem;cursor:pointer;">&times;</button>
+        </div>
+        <form onsubmit="saveBudgetSettings(event)">
+            <div class="form-group">
+                <label>السقف المالي الأساسي المعتمد للوكالة (ريال) *</label>
+                <input type="number" step="0.01" min="0" id="baseBudgetInput" required dir="ltr">
+            </div>
+            <div class="form-group">
+                <label>إضافة مبلغ تعزيز مالي جديد (اختياري - يُضاف للسقف الحالي)</label>
+                <input type="number" step="0.01" min="0" id="boostBudgetInput" value="0" dir="ltr" placeholder="0.00">
+            </div>
+            <div style="background: #f0f9ff; padding: 0.7rem; border-radius: 6px; font-size: 0.85rem; color: #0369a1; border: 1px solid #bae6fd;">
+                السقف الإجمالي للوكالة بعد التعديل: <strong id="previewTotalBudget" dir="ltr">0.00</strong> ريال
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="closeBudgetModal()">إلغاء</button>
+                <button type="submit" class="btn btn-primary">حفظ السقف المالي</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- نافذة إضافة موظف جديد -->
+<div class="modal" id="addEmpModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>+ إضافة موظف جديد</h3>
+            <button onclick="closeAddEmployeeModal()" style="background:none;border:none;font-size:1.4rem;cursor:pointer;">&times;</button>
+        </div>
+        <form id="addEmpForm" onsubmit="addNewEmployeeRow(event)">
+            <div class="form-group">
+                <label>اسم الموظف الكامل *</label>
+                <input type="text" id="newEmpName" required placeholder="الاسم الرباعي">
+            </div>
+            <div class="form-group">
+                <label>الإدارة التابع لها *</label>
+                <select id="newEmpDept" required>
+                    <option value="مكتب الوكيل">مكتب الوكيل</option>
+                    <option value="الإدارة العامة للتخطيط">الإدارة العامة للتخطيط</option>
+                    <option value="الإدارة العامة لقياس الأداء">الإدارة العامة لقياس الأداء</option>
+                    <option value="إدارة التخطيط المدرسي">إدارة التخطيط المدرسي</option>
+                    <option value="غير محدد">قائمة التوزيع المرنة (غير محدد)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>الكادر الوظيفي *</label>
+                <select id="newEmpCadre" required>
+                    <option value="اداري">اداري</option>
+                    <option value="تعليمي">تعليمي</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>الراتب الأساسي (ريال) *</label>
+                <input type="number" step="0.01" min="0" id="newEmpBasic" required dir="ltr" placeholder="مثال: 13820">
+            </div>
+            <div class="form-group">
+                <label>بدل النقل الشهري (ريال) *</label>
+                <input type="number" step="0.01" min="0" id="newEmpTransport" required dir="ltr" value="700">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="closeAddEmployeeModal()">إلغاء</button>
+                <button type="submit" class="btn btn-primary">إضافة للجدول</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- نافذة تأكيد مدمجة للحذف والتصفير -->
+<div class="modal" id="confirmModal">
+    <div class="modal-content" style="max-width: 420px;">
+        <div class="modal-header">
+            <h3 id="confirmTitle">تأكيد الإجراء</h3>
+            <button onclick="closeConfirmModal()" style="background:none;border:none;font-size:1.4rem;cursor:pointer;">&times;</button>
+        </div>
+        <p id="confirmMessage" style="font-size: 0.92rem; color: var(--text); line-height: 1.6;"></p>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-outline" onclick="closeConfirmModal()">إلغاء</button>
+            <button type="button" class="btn btn-danger" id="confirmActionBtn">تأكيد</button>
+        </div>
+    </div>
+</div>
+
+<!-- نافذة إجبارية لتغيير كلمة المرور الأولية بعد أول دخول -->
+<div id="forcePasswordModal">
+    <div class="modal-content" style="max-width: 440px;">
+        <div class="modal-header">
+            <h3>🔐 تعيين كلمة مرور جديدة للحساب</h3>
+        </div>
+        <p style="font-size: 0.88rem; color: var(--muted); margin-bottom: 1rem; line-height: 1.6;">
+            تم تسجيل دخولك بكلمة المرور الأولية المؤقتة. لحماية حسابك (<strong id="pwTargetEmail" dir="ltr"></strong>)، يجب تعيين كلمة مرور جديدة (8 أحرف على الأقل) قبل متابعة استخدام النظام.
+        </p>
+        <div id="pwModalError" class="login-error"></div>
+        <form id="forcePasswordForm" onsubmit="handleForcePasswordUpdate(event)">
+            <div class="form-group">
+                <label for="newPasswordInput">كلمة المرور الجديدة *</label>
+                <input type="password" id="newPasswordInput" required minlength="8" autocomplete="new-password" placeholder="8 أحرف أو أكثر">
+            </div>
+            <div class="form-group">
+                <label for="confirmPasswordInput">تأكيد كلمة المرور الجديدة *</label>
+                <input type="password" id="confirmPasswordInput" required minlength="8" autocomplete="new-password" placeholder="أعد إدخال كلمة المرور الجديدة">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="handleLogout()">تسجيل خروج</button>
+                <button type="submit" id="saveNewPasswordBtn" class="btn btn-primary">حفظ كلمة المرور والدخول</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyBXBuvWlz75HgOYAFcbo8BSzZz85deutKw",
+        authDomain: "oott-71a23.firebaseapp.com",
+        projectId: "oott-71a23",
+        storageBucket: "oott-71a23.firebasestorage.app",
+        messagingSenderId: "104451237024",
+        appId: "1:104451237024:web:e35af19b1a6b701d4f55c5"
+    };
+
+    const ADMIN_ALLOWED_EMAILS = [
+        "minzi8194@moe.gov.sa",
+        "fsquihi@moe.gov.sa",
+        "ytrekey@moe.gov.sa"
+    ];
+
+    const INITIAL_ONE_TIME_PASS = "123456";
+    const MAX_ANNUAL_DAYS = 132;
+
+    const DEPARTMENTS = [
+        { id: "مكتب الوكيل", label: "مكتب الوكيل", aliases: ["مكتب الوكيل"] },
+        { id: "الإدارة العامة للتخطيط", label: "الإدارة العامة للتخطيط", aliases: ["الإدارة العامة للتخطيط", "الادارة العامة للتخطيط"] },
+        { id: "الإدارة العامة لقياس الأداء", label: "الإدارة العامة لقياس الأداء", aliases: ["الإدارة العامة لقياس الأداء", "الادارة العامة لقياس الاداء"] },
+        { id: "إدارة التخطيط المدرسي", label: "إدارة التخطيط المدرسي", aliases: ["إدارة التخطيط المدرسي", "التخطيط المدرسي"] }
+    ];
+
+    let auth = null;
+    let db = null;
+
+    if (typeof firebase !== "undefined") {
+        try {
+            if (!firebase.apps || firebase.apps.length === 0) {
+                firebase.initializeApp(firebaseConfig);
+            }
+            auth = firebase.auth();
+            db = firebase.firestore();
+        } catch (sdkErr) {
+            console.error("Firebase SDK initialization error:", sdkErr);
+        }
+    }
+
+    function normalizeDept(deptVal) {
+        if (!deptVal) return "غير محدد";
+        const trimmed = String(deptVal).trim();
+        for (const d of DEPARTMENTS) {
+            if (d.aliases.includes(trimmed) || d.id === trimmed) {
+                return d.id;
+            }
+        }
+        return trimmed;
+    }
+
+    const DEFAULT_EMPLOYEES = [
+        { id: "emp_01", name: "منى بنت عائض المطيري", transport: 900, basic: 22530, cadre: "تعليمي", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_02", name: "اسراء بنت احمد الدايل", transport: 900, basic: 21770, cadre: "تعليمي", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_03", name: "بدرية بنت محمد المعيوف", transport: 900, basic: 21770, cadre: "تعليمي", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_04", name: "احمد بن ناصر البرقان", transport: 900, basic: 19450, cadre: "تعليمي", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_05", name: "امل بنت محمد الفريح", transport: 900, basic: 19450, cadre: "تعليمي", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_06", name: "سعدية بنت علي الزهراني", transport: 900, basic: 19450, cadre: "تعليمي", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_07", name: "عبدالله بن احمد بن محمد الشهراني", transport: 900, basic: 19450, cadre: "تعليمي", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_08", name: "إبراهيم بن عبدالرحمن العبيدان", transport: 900, basic: 19350, cadre: "تعليمي", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_09", name: "سارة بنت عبدالعزيز التميمي", transport: 900, basic: 18870, cadre: "تعليمي", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_10", name: "هيله بنت عبدالعزيز الضويحي", transport: 900, basic: 17710, cadre: "تعليمي", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_11", name: "إبراهيم المباركي", transport: 900, basic: 20275, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_12", name: "يحيى حمد سرار الغباري", transport: 900, basic: 20275, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_13", name: "بندر عبدالله عون القرني", transport: 900, basic: 20275, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_14", name: "سعد سليمان سعد الربدي", transport: 700, basic: 17415, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_15", name: "نواف بن محمد العشيري", transport: 700, basic: 16395, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_16", name: "نوير بنت محسن العتيبي", transport: 700, basic: 16395, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_17", name: "خالد عبدالرحمن السويدان", transport: 700, basic: 14915, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_18", name: "نصرة بنت إبراهيم العفنان", transport: 700, basic: 14915, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_19", name: "علي بن حسين محمد المسرجي", transport: 700, basic: 13820, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_20", name: "عبدالله بن حمد بن حسين", transport: 700, basic: 13820, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_21", name: "عبير بنت عبدالله العقيل", transport: 700, basic: 13820, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_22", name: "غدير بنت عبدالله المعيذر", transport: 700, basic: 13820, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_23", name: "نورة بنت خالد الدبيان", transport: 700, basic: 13820, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_24", name: "صالحة بنت عبدالله الغامدي", transport: 700, basic: 11330, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_25", name: "خديجة بنت الفنيسان", transport: 700, basic: 12120, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_26", name: "محمد بن عبدالعزيز الضعيان", transport: 700, basic: 12120, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_27", name: "زهرة بنت علي المقرقش", transport: 700, basic: 11025, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_28", name: "جلال بن عيد البقمي", transport: 700, basic: 10660, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_29", name: "سلطانة بنت عبدالعزيز الدغيثر", transport: 700, basic: 10335, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_30", name: "ايمان بنت علي السكران", transport: 700, basic: 10335, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_31", name: "محمد بن ماجد سعود الفهيد", transport: 700, basic: 10335, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_32", name: "نوال رافع العمري", transport: 700, basic: 10335, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_33", name: "نوف بنت مبارك العصيمي", transport: 700, basic: 10335, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_34", name: "اماني بنت إبراهيم الهويريني", transport: 700, basic: 9725, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_35", name: "ايمان بنت محمد الغامدي", transport: 700, basic: 9725, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_36", name: "جهجاه بن مارق نوار العتيبي", transport: 700, basic: 9420, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_37", name: "وفاء سعد العلي", transport: 700, basic: 8505, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_38", name: "حسين بن عيسى محمد هادي", transport: 500, basic: 8685, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 },
+        { id: "emp_39", name: "عبدالكريم بن أحمد محمد العمر", transport: 500, basic: 6830, cadre: "اداري", dept: "غير محدد", q1: 0, q2: 0, q3: 0, q4: 0 }
+    ];
+
+    let currentYear = "2026";
+    let currentQuarter = "Q1";
+    let currentDeptTab = "POOL";
+    let agencyBudget = 1000000;
+    let records = [];
+    let saveTimeout = null;
+    let pendingConfirmCallback = null;
+    let usedInitialPasswordInSession = false;
+    let pendingInitialPasswordToSync = null;
+
+    function isAllowedAdminEmail(email) {
+        if (!email) return false;
+        return ADMIN_ALLOWED_EMAILS.includes(String(email).trim().toLowerCase());
+    }
+
+    function showNotice(msg) {
+        const banner = document.getElementById("noticeBanner");
+        document.getElementById("noticeText").textContent = msg;
+        banner.classList.add("show");
+    }
+
+    window.hideNotice = function() {
+        document.getElementById("noticeBanner").classList.remove("show");
+    };
+
+    function openConfirmModal(title, message, onConfirm) {
+        document.getElementById("confirmTitle").textContent = title;
+        document.getElementById("confirmMessage").textContent = message;
+        pendingConfirmCallback = onConfirm;
+        document.getElementById("confirmModal").classList.add("active");
+    }
+
+    window.closeConfirmModal = function() {
+        pendingConfirmCallback = null;
+        document.getElementById("confirmModal").classList.remove("active");
+    };
+
+    document.getElementById("confirmActionBtn").addEventListener("click", () => {
+        const cb = pendingConfirmCallback;
+        closeConfirmModal();
+        if (typeof cb === "function") cb();
+    });
+
+    function getAnnualDays(emp) {
+        return (parseFloat(emp.q1) || 0) +
+               (parseFloat(emp.q2) || 0) +
+               (parseFloat(emp.q3) || 0) +
+               (parseFloat(emp.q4) || 0);
+    }
+
+    function getActiveDaysForView(emp) {
+        if (currentQuarter === "ANNUAL") return getAnnualDays(emp);
+        const key = currentQuarter.toLowerCase();
+        return parseFloat(emp[key]) || 0;
+    }
+
+    function calcAmountsForDays(emp, days) {
+        const basic = parseFloat(emp.basic) || 0;
+        const transport = parseFloat(emp.transport) || 0;
+        const d = parseFloat(days) || 0;
+
+        const overtimePay = (basic * d * 3.5) / 155;
+        const transportPay = (transport / 30) * d;
+        const totalPay = overtimePay + transportPay;
+
+        return { overtimePay, transportPay, totalPay };
+    }
+
+    function formatMoney(num) {
+        return Number(num || 0).toLocaleString("en-US", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        });
+    }
+
+    // تسجيل الدخول الحصري للمسؤولين الثلاثة المعتمدين (مع دعم كلمة المرور الأولية 123456 لمرة واحدة)
+    window.handleLogin = async function(e) {
+        e.preventDefault();
+        const errBox = document.getElementById("loginError");
+        const btn = document.getElementById("loginSubmitBtn");
+
+        const email = document.getElementById("loginEmail").value.trim().toLowerCase();
+        const password = document.getElementById("loginPassword").value;
+
+        if (!isAllowedAdminEmail(email)) {
+            errBox.textContent = "عذراً: الدخول مقتصر على الحسابات المعتمدة فقط في وكالة التخطيط.";
+            errBox.style.display = "block";
+            return;
+        }
+
+        errBox.style.display = "none";
+        btn.disabled = true;
+        btn.textContent = "جاري التحقق...";
+
+        try {
+            if (!auth) throw new Error("SDK_NOT_READY");
+            await auth.setPersistence(firebase.auth.Auth.Persistence.SESSION);
+
+            const enteredInitialPass = (password === INITIAL_ONE_TIME_PASS);
+            usedInitialPasswordInSession = enteredInitialPass;
+            pendingInitialPasswordToSync = enteredInitialPass ? INITIAL_ONE_TIME_PASS : null;
+
+            await auth.signInWithEmailAndPassword(email, password);
+        } catch (error) {
+            console.error("Login error:", error && error.code ? error.code : error);
+            usedInitialPasswordInSession = false;
+            pendingInitialPasswordToSync = null;
+
+            const code = error && error.code ? error.code : "";
+            if (error && error.message === "SDK_NOT_READY") {
+                errBox.textContent = "تعذر تهيئة حزمة Firebase SDK؛ تأكد من السماح بالوصول إلى gstatic.com وعدم حظر السكربتات.";
+            } else if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found" || code === "auth/invalid-email") {
+                errBox.textContent = "بيانات الدخول غير صحيحة (تأكد من البريد الإلكتروني وكلمة المرور، أو من أن كلمة المرور الأولية 123456 لم تُستهلَك مسبقاً).";
+            } else if (code === "auth/operation-not-allowed") {
+                errBox.textContent = "طريقة الدخول بالبريد وكلمة المرور غير مفعّلة في إعدادات Firebase Authentication.";
+            } else if (code === "auth/network-request-failed") {
+                errBox.textContent = "تعذر الاتصال بخدمة المصادقة بسبب الشبكة أو جدار الحماية/البروكسي.";
+            } else if (code === "auth/too-many-requests") {
+                errBox.textContent = "تم حظر المحاولات مؤقتاً لكثرة المحاولات المتكررة؛ يرجى الانتظار قليلاً ثم المحاولة.";
+            } else {
+                errBox.textContent = "تعذر الدخول: تأكد من البريد الإلكتروني وكلمة المرور والاتصال بالشبكة.";
+            }
+
+            errBox.style.display = "block";
+            btn.disabled = false;
+            btn.textContent = "دخول إلى النظام";
+        }
+    };
+
+    async function checkAndEnforcePasswordChange(user) {
+        const email = (user.email || "").trim().toLowerCase();
+        let mustChange = usedInitialPasswordInSession;
+
+        if (db) {
+            try {
+                const guardRef = db.collection("overtime_auth_guards").doc(email);
+                const snap = await guardRef.get();
+                if (snap.exists) {
+                    const gData = snap.data();
+                    if (gData.forcePasswordChange === true) {
+                        mustChange = true;
+                    }
+                    if (gData.initialPassConsumed === true && usedInitialPasswordInSession) {
+                        usedInitialPasswordInSession = false;
+                        pendingInitialPasswordToSync = null;
+                        await auth.signOut();
+                        const errBox = document.getElementById("loginError");
+                        const loginBtn = document.getElementById("loginSubmitBtn");
+                        errBox.textContent = "تم استخدام كلمة المرور الأولية (123456) مسبقاً؛ يرجى الدخول بكلمة المرور الجديدة.";
+                        errBox.style.display = "block";
+                        if (loginBtn) {
+                            loginBtn.disabled = false;
+                            loginBtn.textContent = "دخول إلى النظام";
+                        }
+                        return false;
+                    }
+                }
+
+                if (usedInitialPasswordInSession) {
+                    await guardRef.set({
+                        email: email,
+                        initialPassConsumed: true,
+                        forcePasswordChange: true,
+                        consumedAt: firebase.firestore.FieldValue.serverTimestamp()
+                    }, { merge: true });
+                }
+            } catch (e) {
+                console.error("Auth guard check warning:", e);
+            }
+        }
+
+        if (mustChange) {
+            document.getElementById("pwTargetEmail").textContent = user.email;
+            document.getElementById("newPasswordInput").value = "";
+            document.getElementById("confirmPasswordInput").value = "";
+            document.getElementById("pwModalError").style.display = "none";
+            document.getElementById("forcePasswordModal").classList.add("active");
+            return false;
+        }
+
+        document.getElementById("forcePasswordModal").classList.remove("active");
+        return true;
+    }
+
+    window.handleForcePasswordUpdate = async function(e) {
+        e.preventDefault();
+        const errBox = document.getElementById("pwModalError");
+        const btn = document.getElementById("saveNewPasswordBtn");
+        const newPass = document.getElementById("newPasswordInput").value;
+        const confirmPass = document.getElementById("confirmPasswordInput").value;
+
+        if (newPass.length < 8) {
+            errBox.textContent = "يجب أن تتكون كلمة المرور الجديدة من 8 أحرف على الأقل.";
+            errBox.style.display = "block";
+            return;
+        }
+
+        if (newPass === INITIAL_ONE_TIME_PASS) {
+            errBox.textContent = "لا يُسمح بإبقاء كلمة المرور على (123456)؛ اختر كلمة مرور جديدة.";
+            errBox.style.display = "block";
+            return;
+        }
+
+        if (newPass !== confirmPass) {
+            errBox.textContent = "كلمتا المرور غير متطابقتين.";
+            errBox.style.display = "block";
+            return;
+        }
+
+        errBox.style.display = "none";
+        btn.disabled = true;
+        btn.textContent = "جاري تحديث كلمة المرور...";
+
+        try {
+            const user = auth && auth.currentUser;
+            if (!user) throw new Error("No active session");
+
+            if (pendingInitialPasswordToSync && typeof firebase.auth.EmailAuthProvider !== "undefined") {
+                const cred = firebase.auth.EmailAuthProvider.credential(user.email, pendingInitialPasswordToSync);
+                await user.reauthenticateWithCredential(cred);
+            }
+
+            await user.updatePassword(newPass);
+
+            const email = (user.email || "").trim().toLowerCase();
+            if (db) {
+                await db.collection("overtime_auth_guards").doc(email).set({
+                    email: email,
+                    initialPassConsumed: true,
+                    forcePasswordChange: false,
+                    passwordUpdatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                }, { merge: true });
+            }
+
+            usedInitialPasswordInSession = false;
+            pendingInitialPasswordToSync = null;
+            document.getElementById("forcePasswordModal").classList.remove("active");
+            await loadYearData(currentYear);
+            showNotice("تم تحديث كلمة المرور بنجاح وتفعيل حسابك بشكل دائم.");
+        } catch (err) {
+            console.error(err);
+            errBox.textContent = "تعذر تحديث كلمة المرور مباشرة؛ إذا استمرت المشكلة سجل خروجك وأعد المحاولة.";
+            errBox.style.display = "block";
+        } finally {
+            btn.disabled = false;
+            btn.textContent = "حفظ كلمة المرور والدخول";
+        }
+    };
+
+    window.handleLogout = async function() {
+        if (auth) await auth.signOut();
+    };
+
+    if (auth) {
+        auth.onAuthStateChanged(async (user) => {
+            const loginOverlay = document.getElementById("loginOverlay");
+            const appWrapper = document.getElementById("appWrapper");
+            const loginBtn = document.getElementById("loginSubmitBtn");
+            const errBox = document.getElementById("loginError");
+
+            if (!user) {
+                loginOverlay.style.display = "flex";
+                appWrapper.style.display = "none";
+                loginBtn.disabled = false;
+                loginBtn.textContent = "دخول إلى النظام";
+                return;
+            }
+
+            if (!isAllowedAdminEmail(user.email)) {
+                await auth.signOut();
+                errBox.textContent = "هذا الحساب غير مصرح له بالوصول إلى نظام خارج الدوام.";
+                errBox.style.display = "block";
+                return;
+            }
+
+            document.getElementById("currentUserEmail").textContent = user.email;
+
+            loginOverlay.style.display = "none";
+            appWrapper.style.display = "flex";
+
+            const allowedToProceed = await checkAndEnforcePasswordChange(user);
+            if (!allowedToProceed) return;
+
+            await loadYearData(currentYear);
+        });
+    }
+
+    function sanitizeRecords(rawList) {
+        if (!Array.isArray(rawList) || rawList.length === 0) {
+            return JSON.parse(JSON.stringify(DEFAULT_EMPLOYEES));
+        }
+        return rawList.map((item, idx) => ({
+            id: item.id || `emp_${idx + 1}`,
+            name: item.name || "",
+            transport: parseFloat(item.transport) || 0,
+            basic: parseFloat(item.basic) || 0,
+            cadre: item.cadre === "تعليمي" ? "تعليمي" : "اداري",
+            dept: normalizeDept(item.dept),
+            q1: Math.max(0, parseFloat(item.q1) || 0),
+            q2: Math.max(0, parseFloat(item.q2) || 0),
+            q3: Math.max(0, parseFloat(item.q3) || 0),
+            q4: Math.max(0, parseFloat(item.q4) || 0)
+        }));
+    }
+
+    async function loadYearData(year) {
+        currentYear = year;
+        document.getElementById("fyBadgeText").textContent = year + " م";
+        setSaveStatus("جاري تحميل بيانات " + year + "...", "#d97706");
+
+        try {
+            if (db && auth && auth.currentUser) {
+                const sharedDocId = `agency_${year}`;
+                const legacyDocId = `${auth.currentUser.uid}_${year}`;
+
+                let docSnap = await db.collection("overtime_agency_master").doc(sharedDocId).get();
+                if (!docSnap.exists) {
+                    const legacySnap = await db.collection("overtime_agency_master").doc(legacyDocId).get();
+                    if (legacySnap.exists) {
+                        docSnap = legacySnap;
+                    }
+                }
+
+                if (docSnap.exists) {
+                    const data = docSnap.data();
+                    agencyBudget = parseFloat(data.agencyBudget) || 1000000;
+                    records = sanitizeRecords(data.records);
+                } else {
+                    agencyBudget = 1000000;
+                    records = JSON.parse(JSON.stringify(DEFAULT_EMPLOYEES));
+                    await persistYearData();
+                }
+            } else {
+                records = JSON.parse(JSON.stringify(DEFAULT_EMPLOYEES));
+            }
+            setSaveStatus("● محفوظ ومزامن (" + year + ")", "#16a34a");
+        } catch (err) {
+            console.error(err);
+            records = JSON.parse(JSON.stringify(DEFAULT_EMPLOYEES));
+            setSaveStatus("⚠ وضع العمل المحلي", "#d97706");
+        }
+
+        renderAll();
+    }
+
+    function setSaveStatus(text, color) {
+        const badge = document.getElementById("saveStatusBadge");
+        badge.textContent = text;
+        badge.style.color = color;
+    }
+
+    function scheduleSave() {
+        setSaveStatus("⏳ جاري الحفظ...", "#d97706");
+        clearTimeout(saveTimeout);
+        saveTimeout = setTimeout(() => {
+            persistYearData();
+        }, 500);
+    }
+
+    async function persistYearData() {
+        try {
+            if (db && auth && auth.currentUser) {
+                const docId = `agency_${currentYear}`;
+                await db.collection("overtime_agency_master").doc(docId).set({
+                    updatedByUid: auth.currentUser.uid,
+                    updatedByEmail: auth.currentUser.email,
+                    year: currentYear,
+                    agencyBudget: agencyBudget,
+                    records: records,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                }, { merge: true });
+                setSaveStatus("● تم الحفظ (" + currentYear + ")", "#16a34a");
+            }
+        } catch (err) {
+            console.error(err);
+            setSaveStatus("⚠ تعذر الحفظ السحابي", "#dc2626");
+        }
+    }
+
+    window.onFinancialYearChange = function() {
+        loadYearData(document.getElementById("fySelect").value);
+    };
+
+    window.selectQuarter = function(q) {
+        currentQuarter = q;
+        document.querySelectorAll(".q-tab").forEach(btn => {
+            btn.classList.toggle("active", btn.dataset.q === q);
+        });
+        document.getElementById("resetQuarterBtn").style.display = (q === "ANNUAL") ? "none" : "inline-flex";
+        renderAll();
+    };
+
+    window.selectDeptTab = function(deptId) {
+        currentDeptTab = deptId;
+        renderAll();
+    };
+
+    window.updateRecordField = function(id, field, value, inputEl) {
+        const rec = records.find(r => r.id === id);
+        if (!rec) return;
+
+        if (field === "dept") {
+            rec.dept = normalizeDept(value);
+            renderAll();
+            scheduleSave();
+            return;
+        }
+
+        const numVal = Math.max(0, parseFloat(value) || 0);
+
+        if (["q1", "q2", "q3", "q4"].includes(field)) {
+            const otherQuartersSum = getAnnualDays(rec) - (parseFloat(rec[field]) || 0);
+            const proposedTotal = otherQuartersSum + numVal;
+
+            if (proposedTotal > MAX_ANNUAL_DAYS) {
+                const maxAllowedForThisQuarter = Math.max(0, MAX_ANNUAL_DAYS - otherQuartersSum);
+                rec[field] = maxAllowedForThisQuarter;
+                if (inputEl) inputEl.value = maxAllowedForThisQuarter;
+                showNotice(
+                    `تم ضبط أيام (${rec.name}) في ${field.toUpperCase()} إلى ${maxAllowedForThisQuarter} يوماً لأن الحد الأقصى السنوي المسموح به هو ${MAX_ANNUAL_DAYS} يوماً (المستهلك في الأرباع الأخرى: ${otherQuartersSum} يوماً).`
+                );
+            } else {
+                rec[field] = numVal;
+            }
+        } else {
+            rec[field] = numVal;
+        }
+
+        renderAll();
+        scheduleSave();
+    };
+
+    function renderAll() {
+        updateAgencyKPIsAndDeptCards();
+        renderDeptTabs();
+        renderTable();
+    }
+
+    function updateAgencyKPIsAndDeptCards() {
+        let annualOvertimeTotal = 0;
+        let annualTransportTotal = 0;
+        let annualGrandTotal = 0;
+        let annualDaysTotal = 0;
+        let currentQuarterGrandTotal = 0;
+        let assignedCount = 0;
+
+        const deptStats = {};
+        DEPARTMENTS.forEach(d => {
+            deptStats[d.id] = { count: 0, viewDays: 0, viewCost: 0, annualCost: 0 };
+        });
+
+        records.forEach(emp => {
+            const annDays = getAnnualDays(emp);
+            if (annDays > 0) assignedCount += 1;
+
+            const annCalc = calcAmountsForDays(emp, annDays);
+            annualOvertimeTotal += annCalc.overtimePay;
+            annualTransportTotal += annCalc.transportPay;
+            annualGrandTotal += annCalc.totalPay;
+            annualDaysTotal += annDays;
+
+            const viewDays = getActiveDaysForView(emp);
+            const viewCalc = calcAmountsForDays(emp, viewDays);
+            if (currentQuarter !== "ANNUAL") {
+                currentQuarterGrandTotal += viewCalc.totalPay;
+            } else {
+                currentQuarterGrandTotal = annualGrandTotal;
+            }
+
+            if (deptStats[emp.dept]) {
+                deptStats[emp.dept].count += 1;
+                deptStats[emp.dept].viewDays += viewDays;
+                deptStats[emp.dept].viewCost += viewCalc.totalPay;
+                deptStats[emp.dept].annualCost += annCalc.totalPay;
+            }
+        });
+
+        const remaining = agencyBudget - annualGrandTotal;
+        const usedPct = agencyBudget > 0 ? Math.min(100, (annualGrandTotal / agencyBudget) * 100) : 0;
+        const rawPct = agencyBudget > 0 ? ((annualGrandTotal / agencyBudget) * 100).toFixed(1) : "0.0";
+
+        document.getElementById("kpiTotalBudget").textContent = formatMoney(agencyBudget);
+        document.getElementById("kpiAnnualTotalCost").textContent = formatMoney(annualGrandTotal);
+        document.getElementById("kpiQuarterSpentBadge").textContent =
+            currentQuarter === "ANNUAL"
+                ? `جميع الأرباع`
+                : `صرف ${currentQuarter}: ${formatMoney(currentQuarterGrandTotal)}`;
+
+        document.getElementById("kpiBreakdownSub").textContent =
+            `تكليف: ${formatMoney(annualOvertimeTotal)} | بدل نقل: ${formatMoney(annualTransportTotal)}`;
+
+        document.getElementById("kpiRemainingBudget").textContent = formatMoney(remaining);
+        document.getElementById("kpiPctText").textContent = `${rawPct}% مستهلك`;
+
+        const bar = document.getElementById("budgetProgressBar");
+        const remCard = document.getElementById("remBudgetCard");
+        bar.style.width = `${usedPct}%`;
+
+        if (remaining < 0) {
+            remCard.classList.add("over-budget");
+            bar.style.backgroundColor = "#dc2626";
+        } else if (usedPct >= 85) {
+            remCard.classList.remove("over-budget");
+            bar.style.backgroundColor = "#d97706";
+        } else {
+            remCard.classList.remove("over-budget");
+            bar.style.backgroundColor = "#16a34a";
+        }
+
+        document.getElementById("kpiTotalDays").textContent = `${annualDaysTotal} يوم`;
+        document.getElementById("kpiAssignedStats").textContent =
+            `المكلفون سنوياً: ${assignedCount} من ${records.length} مرشح`;
+
+        const miniContainer = document.getElementById("deptMiniCardsContainer");
+        miniContainer.innerHTML = "";
+        DEPARTMENTS.forEach(d => {
+            const st = deptStats[d.id];
+            const card = document.createElement("div");
+            card.className = "dept-mini-card" + (currentDeptTab === d.id ? " active-dept" : "");
+            card.onclick = () => selectDeptTab(d.id);
+            card.innerHTML = `
+                <div class="dept-mini-header">
+                    <span>${d.label}</span>
+                    <span>${st.count} موظف</span>
+                </div>
+                <div class="dept-mini-stats">
+                    <span>${currentQuarter === "ANNUAL" ? "السنوي" : currentQuarter}: <strong dir="ltr">${formatMoney(st.viewCost)}</strong></span>
+                    <span>الأيام: <strong dir="ltr">${st.viewDays}</strong></span>
+                </div>
+            `;
+            miniContainer.appendChild(card);
+        });
+    }
+
+    function renderDeptTabs() {
+        const bar = document.getElementById("deptTabsBar");
+        bar.innerHTML = "";
+
+        DEPARTMENTS.forEach(d => {
+            const count = records.filter(r => r.dept === d.id).length;
+            const btn = document.createElement("button");
+            btn.className = "dept-tab" + (currentDeptTab === d.id ? " active" : "");
+            btn.onclick = () => selectDeptTab(d.id);
+            btn.innerHTML = `${d.label} <span class="count-pill">${count}</span>`;
+            bar.appendChild(btn);
+        });
+
+        const poolBtn = document.createElement("button");
+        poolBtn.className = "dept-tab pool-tab" + (currentDeptTab === "POOL" ? " active" : "");
+        poolBtn.onclick = () => selectDeptTab("POOL");
+        poolBtn.innerHTML = `📋 القائمة المرنة الشاملة وتوزيع الإدارات <span class="count-pill">${records.length}</span>`;
+        bar.appendChild(poolBtn);
+    }
+
+    window.renderTable = function() {
+        const search = document.getElementById("searchInput").value.trim().toLowerCase();
+        const cadreFilter = document.getElementById("cadreFilter").value;
+        const statusFilter = document.getElementById("statusFilter").value;
+        const isAnnualView = (currentQuarter === "ANNUAL");
+
+        const thead = document.getElementById("overtimeTableHead");
+        const tbody = document.getElementById("overtimeTableBody");
+        const tfoot = document.getElementById("overtimeTableFoot");
+
+        thead.innerHTML = `
+            <tr>
+                <th class="col-index">م</th>
+                <th class="col-name" style="text-align: center;">الاسم</th>
+                <th>الإدارة</th>
+                <th>الكادر</th>
+                <th>الراتب الأساسي</th>
+                <th>بدل النقل</th>
+                <th>${isAnnualView ? "مجموع أيام السنة (Q1-Q4)" : `أيام التكليف (${currentQuarter})`}</th>
+                <th>الرصيد السنوي المتبقي<br><small style="font-weight:500;">(من الحد الأقصى 132)</small></th>
+                <th>مبلغ التكليف<br><small style="font-weight:500;">(الأساسي × الأيام × 3.5 ÷ 155)</small></th>
+                <th>مبلغ بدل النقل<br><small style="font-weight:500;">(البدل ÷ 30 × الأيام)</small></th>
+                <th>الإجمالي المستحق</th>
+                <th>حذف</th>
+            </tr>
+        `;
+
+        const filtered = records.filter(emp => {
+            if (currentDeptTab !== "POOL" && emp.dept !== currentDeptTab) return false;
+            if (cadreFilter !== "all" && emp.cadre !== cadreFilter) return false;
+            const viewDays = getActiveDaysForView(emp);
+            if (statusFilter === "assigned" && viewDays <= 0) return false;
+            if (statusFilter === "unassigned" && viewDays > 0) return false;
+            if (search && !emp.name.toLowerCase().includes(search)) return false;
+            return true;
+        });
+
+        let sumBasic = 0, sumTransportBase = 0, sumViewDays = 0, sumOvertime = 0, sumTransportCalc = 0, sumGrand = 0;
+
+        tbody.innerHTML = "";
+
+        if (filtered.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="12" style="text-align:center; padding: 1.5rem; color: var(--muted); font-weight:700;">لا يوجد موظفون في هذا العرض حالياً — يمكنك نقل موظفين من "القائمة المرنة الشاملة" أو إضافة موظف جديد.</td></tr>`;
+        } else {
+            filtered.forEach((emp, idx) => {
+                const viewDays = getActiveDaysForView(emp);
+                const annualDays = getAnnualDays(emp);
+                const remDays = Math.max(0, MAX_ANNUAL_DAYS - annualDays);
+                const { overtimePay, transportPay, totalPay } = calcAmountsForDays(emp, viewDays);
+
+                sumBasic += parseFloat(emp.basic) || 0;
+                sumTransportBase += parseFloat(emp.transport) || 0;
+                sumViewDays += viewDays;
+                sumOvertime += overtimePay;
+                sumTransportCalc += transportPay;
+                sumGrand += totalPay;
+
+                const tr = document.createElement("tr");
+                if (viewDays > 0) tr.classList.add("has-days");
+
+                const cadreClass = emp.cadre === "تعليمي" ? "edu" : "admin";
+                const capClass = remDays === 0 ? "cap-full" : (remDays <= 20 ? "cap-warn" : "cap-ok");
+
+                const deptOptions = `
+                    <option value="غير محدد" ${emp.dept === "غير محدد" ? "selected" : ""}>-- اختر الإدارة --</option>
+                    ${DEPARTMENTS.map(d => `<option value="${d.id}" ${emp.dept === d.id ? "selected" : ""}>${d.label}</option>`).join("")}
+                `;
+
+                const qField = currentQuarter.toLowerCase();
+                const daysCellHtml = isAnnualView
+                    ? `<strong>${annualDays}</strong> <small style="color:#64748b;" title="Q1: ${emp.q1} | Q2: ${emp.q2} | Q3: ${emp.q3} | Q4: ${emp.q4}">(${emp.q1}+${emp.q2}+${emp.q3}+${emp.q4})</small>`
+                    : `<input type="number" step="1" min="0" max="132" class="cell-input days-input" value="${viewDays}"
+                              onchange="updateRecordField('${emp.id}', '${qField}', this.value, this)">`;
+
+                tr.innerHTML = `
+                    <td class="col-index">${idx + 1}</td>
+                    <td class="col-name">${emp.name}</td>
+                    <td style="text-align:center;">
+                        <select class="dept-select-inline" onchange="updateRecordField('${emp.id}', 'dept', this.value)">
+                            ${deptOptions}
+                        </select>
+                    </td>
+                    <td style="text-align:center;"><span class="cadre-badge ${cadreClass}">${emp.cadre}</span></td>
+                    <td class="col-num">
+                        <input type="number" step="1" min="0" class="cell-input" value="${emp.basic}"
+                               onchange="updateRecordField('${emp.id}', 'basic', this.value)">
+                    </td>
+                    <td class="col-num">
+                        <input type="number" step="1" min="0" class="cell-input" value="${emp.transport}"
+                               onchange="updateRecordField('${emp.id}', 'transport', this.value)">
+                    </td>
+                    <td class="col-num">${daysCellHtml}</td>
+                    <td class="col-num">
+                        <span class="cap-pill ${capClass}" title="المستهلك: ${annualDays} من 132">متبقي ${remDays} يوم</span>
+                    </td>
+                    <td class="col-num">${formatMoney(overtimePay)}</td>
+                    <td class="col-num">${formatMoney(transportPay)}</td>
+                    <td class="col-total">${formatMoney(totalPay)}</td>
+                    <td style="text-align:center;">
+                        <button class="del-btn" onclick="deleteEmployeeRow('${emp.id}')">حذف</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        const scopeTitle = currentDeptTab === "POOL" ? "إجمالي القائمة المعروضة" : `إجمالي (${currentDeptTab})`;
+        tfoot.innerHTML = `
+            <tr>
+                <td colspan="4" style="text-align: center;">${scopeTitle}</td>
+                <td class="col-num">${formatMoney(sumBasic)}</td>
+                <td class="col-num">${formatMoney(sumTransportBase)}</td>
+                <td class="col-num">${sumViewDays} يوم</td>
+                <td class="col-num">---</td>
+                <td class="col-num">${formatMoney(sumOvertime)}</td>
+                <td class="col-num">${formatMoney(sumTransportCalc)}</td>
+                <td class="col-num" style="background: #107c41;">${formatMoney(sumGrand)}</td>
+                <td></td>
+            </tr>
+        `;
+    };
+
+    window.openBudgetModal = function() {
+        document.getElementById("modalFyLabel").textContent = currentYear + " م";
+        document.getElementById("baseBudgetInput").value = agencyBudget;
+        document.getElementById("boostBudgetInput").value = 0;
+        updateBudgetPreview();
+        document.getElementById("budgetModal").classList.add("active");
+    };
+
+    window.closeBudgetModal = function() {
+        document.getElementById("budgetModal").classList.remove("active");
+    };
+
+    function updateBudgetPreview() {
+        const base = parseFloat(document.getElementById("baseBudgetInput").value) || 0;
+        const boost = parseFloat(document.getElementById("boostBudgetInput").value) || 0;
+        document.getElementById("previewTotalBudget").textContent = formatMoney(base + boost);
+    }
+
+    document.getElementById("baseBudgetInput").addEventListener("input", updateBudgetPreview);
+    document.getElementById("boostBudgetInput").addEventListener("input", updateBudgetPreview);
+
+    window.saveBudgetSettings = function(e) {
+        e.preventDefault();
+        const base = parseFloat(document.getElementById("baseBudgetInput").value) || 0;
+        const boost = parseFloat(document.getElementById("boostBudgetInput").value) || 0;
+        agencyBudget = base + boost;
+        closeBudgetModal();
+        renderAll();
+        scheduleSave();
+    };
+
+    window.openAddEmployeeModal = function() {
+        document.getElementById("addEmpForm").reset();
+        document.getElementById("newEmpTransport").value = 700;
+        if (currentDeptTab !== "POOL") {
+            document.getElementById("newEmpDept").value = currentDeptTab;
+        }
+        document.getElementById("addEmpModal").classList.add("active");
+    };
+
+    window.closeAddEmployeeModal = function() {
+        document.getElementById("addEmpModal").classList.remove("active");
+    };
+
+    window.addNewEmployeeRow = function(e) {
+        e.preventDefault();
+        const newRec = {
+            id: "emp_" + Date.now(),
+            name: document.getElementById("newEmpName").value.trim(),
+            dept: normalizeDept(document.getElementById("newEmpDept").value),
+            cadre: document.getElementById("newEmpCadre").value,
+            basic: parseFloat(document.getElementById("newEmpBasic").value) || 0,
+            transport: parseFloat(document.getElementById("newEmpTransport").value) || 0,
+            q1: 0, q2: 0, q3: 0, q4: 0
+        };
+        records.push(newRec);
+        closeAddEmployeeModal();
+        renderAll();
+        scheduleSave();
+    };
+
+    window.deleteEmployeeRow = function(id) {
+        const emp = records.find(r => r.id === id);
+        if (!emp) return;
+        openConfirmModal(
+            "حذف سجل مرشح",
+            `هل تريد حذف الموظف (${emp.name}) من سجل خارج الدوام للسنة المالية ${currentYear}؟`,
+            () => {
+                records = records.filter(r => r.id !== id);
+                renderAll();
+                scheduleSave();
+            }
+        );
+    };
+
+    window.requestResetQuarterDays = function() {
+        if (currentQuarter === "ANNUAL") return;
+        const scopeName = currentDeptTab === "POOL" ? "جميع الموظفين" : `موظفي (${currentDeptTab})`;
+        openConfirmModal(
+            `تصفير أيام الربع (${currentQuarter})`,
+            `هل أنت متأكد من تصفير أيام التكليف لـ ${scopeName} في الربع (${currentQuarter}) للسنة المالية ${currentYear}؟`,
+            () => {
+                const qField = currentQuarter.toLowerCase();
+                records.forEach(r => {
+                    if (currentDeptTab === "POOL" || r.dept === currentDeptTab) {
+                        r[qField] = 0;
+                    }
+                });
+                renderAll();
+                scheduleSave();
+            }
+        );
+    };
+
+    window.exportToExcel = function() {
+        const wb = XLSX.utils.book_new();
+        const viewLabel = currentQuarter === "ANNUAL" ? "السنوي_الشامل" : currentQuarter;
+
+        function buildSheetForList(list, sheetTitle) {
+            let sBasic = 0, sTransBase = 0, sQ1 = 0, sQ2 = 0, sQ3 = 0, sQ4 = 0, sAnnDays = 0, sOt = 0, sTr = 0, sGrand = 0;
+
+            const rows = list.map((emp, idx) => {
+                const annDays = getAnnualDays(emp);
+                const targetDays = currentQuarter === "ANNUAL" ? annDays : getActiveDaysForView(emp);
+                const { overtimePay, transportPay, totalPay } = calcAmountsForDays(emp, targetDays);
+
+                sBasic += parseFloat(emp.basic) || 0;
+                sTransBase += parseFloat(emp.transport) || 0;
+                sQ1 += parseFloat(emp.q1) || 0;
+                sQ2 += parseFloat(emp.q2) || 0;
+                sQ3 += parseFloat(emp.q3) || 0;
+                sQ4 += parseFloat(emp.q4) || 0;
+                sAnnDays += annDays;
+                sOt += overtimePay;
+                sTr += transportPay;
+                sGrand += totalPay;
+
+                return {
+                    "م": idx + 1,
+                    "الاسم": emp.name,
+                    "الإدارة": emp.dept,
+                    "الكادر": emp.cadre,
+                    "الراتب الأساسي": Number((parseFloat(emp.basic) || 0).toFixed(2)),
+                    "بدل النقل": Number((parseFloat(emp.transport) || 0).toFixed(2)),
+                    "Q1": emp.q1 || 0,
+                    "Q2": emp.q2 || 0,
+                    "Q3": emp.q3 || 0,
+                    "Q4": emp.q4 || 0,
+                    "إجمالي أيام السنة": annDays,
+                    "المتبقي من 132": Math.max(0, MAX_ANNUAL_DAYS - annDays),
+                    [`مبلغ التكليف (${viewLabel})`]: Number(overtimePay.toFixed(2)),
+                    [`بدل النقل (${viewLabel})`]: Number(transportPay.toFixed(2)),
+                    [`الإجمالي المستحق (${viewLabel})`]: Number(totalPay.toFixed(2))
+                };
+            });
+
+            rows.push({
+                "م": "",
+                "الاسم": "الإجمالي",
+                "الإدارة": "",
+                "الكادر": "",
+                "الراتب الأساسي": Number(sBasic.toFixed(2)),
+                "بدل النقل": Number(sTransBase.toFixed(2)),
+                "Q1": sQ1,
+                "Q2": sQ2,
+                "Q3": sQ3,
+                "Q4": sQ4,
+                "إجمالي أيام السنة": sAnnDays,
+                "المتبقي من 132": "",
+                [`مبلغ التكليف (${viewLabel})`]: Number(sOt.toFixed(2)),
+                [`بدل النقل (${viewLabel})`]: Number(sTr.toFixed(2)),
+                [`الإجمالي المستحق (${viewLabel})`]: Number(sGrand.toFixed(2))
+            });
+
+            const ws = XLSX.utils.json_to_sheet(rows);
+            ws["!dir"] = "rtl";
+            XLSX.utils.book_append_sheet(wb, ws, sheetTitle.slice(0, 31));
+            return sGrand;
+        }
+
+        DEPARTMENTS.forEach(d => {
+            const deptList = records.filter(r => r.dept === d.id);
+            buildSheetForList(deptList, d.label);
+        });
+
+        buildSheetForList(records, "الكشف الشامل للوكالة");
+
+        let annualAllCost = 0;
+        records.forEach(emp => {
+            annualAllCost += calcAmountsForDays(emp, getAnnualDays(emp)).totalPay;
+        });
+
+        const summaryRows = [
+            { "البيان": "السنة المالية", "القيمة": currentYear },
+            { "البيان": "السقف المالي المعتمد للوكالة العامة (ريال)", "القيمة": Number(agencyBudget.toFixed(2)) },
+            { "البيان": "إجمالي المنصرف السنوي Q1-Q4 (ريال)", "القيمة": Number(annualAllCost.toFixed(2)) },
+            { "البيان": "المتبقي من سقف الوكالة العام (ريال)", "القيمة": Number((agencyBudget - annualAllCost).toFixed(2)) }
+        ];
+        const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
+        wsSummary["!dir"] = "rtl";
+        XLSX.utils.book_append_sheet(wb, wsSummary, "ملخص سقف الوكالة");
+
+        const dateStr = new Date().toISOString().slice(0, 10);
+        XLSX.writeFile(wb, `خارج_الدوام_وكالة_التخطيط_${currentYear}_${viewLabel}_${dateStr}.xlsx`);
+    };
+</script>
+</body>
+</html>
+```[cite: 8]
